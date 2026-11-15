@@ -245,12 +245,33 @@ spec:
                         description: reboot between driver upgrades, disabled by default
                         type: boolean
                     type: object
+                  skipBuild:
+                    description: |-
+                      SkipBuild uses a prebuilt driver image without in-cluster building, pushing or signing.
+                      KMM still manages kernel module loading and lifecycle. Requires useImage and version.
+                    type: boolean
+                  useImage:
+                    description: |-
+                      UseImage is the exact prebuilt driver image reference, including a tag or digest.
+                      Requires skipBuild=true. No generated OS/kernel tag is appended; image is ignored in this mode.
+                      The image must contain modules and firmware compatible with every selected node.
+                    type: string
                   version:
                     description: 'version of the drivers source code, can be used as
                       part of image of dockerfile source image default value for different
                       OS is: ubuntu: 6.1.3, coreOS: 6.2.2'
                     type: string
                 type: object
+                x-kubernetes-validations:
+                - message: skipBuild requires useImage
+                  rule: '!has(self.skipBuild) || !self.skipBuild || (has(self.useImage)
+                    && size(self.useImage) > 0)'
+                - message: useImage requires skipBuild=true
+                  rule: '!has(self.useImage) || size(self.useImage) == 0 || (has(self.skipBuild)
+                    && self.skipBuild)'
+                - message: skipBuild requires version for KMM lifecycle management
+                  rule: '!has(self.skipBuild) || !self.skipBuild || (has(self.version)
+                    && size(self.version) > 0)'
               metricsExporter:
                 description: metrics exporter
                 properties:

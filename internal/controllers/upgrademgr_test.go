@@ -34,6 +34,7 @@ package controllers
 
 import (
 	"context"
+	"strings"
 
 	amdv1alpha1 "github.com/ROCm/gpu-operator/api/v1alpha1"
 	. "github.com/onsi/ginkgo/v2"
@@ -44,6 +45,39 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 )
+
+var _ = Describe("prebuilt driver upgrade status", func() {
+	It("recognizes exact arbitrary tags and digests rather than driver-version suffixes", func() {
+		for _, image := range []string{
+			"registry.example.com/driver:prebuilt",
+			"registry.example.com/driver@sha256:" + strings.Repeat("a", 64),
+		} {
+			driver := amdv1alpha1.DriverSpec{SkipBuild: true, UseImage: image, Version: "30.20.1"}
+			Expect(matchesDriverImage(image, driver.Version, driver)).To(BeTrue())
+			Expect(matchesDriverImage("registry.example.com/other:30.20.1", driver.Version, driver)).To(BeFalse())
+			Expect(matchesDriverImage("", driver.Version, driver)).To(BeFalse())
+			Expect(matchesDriverImage(image+"-old", driver.Version, driver)).To(BeFalse())
+		}
+	})
+
+	It("preserves generated-tag matching in default build mode", func() {
+		driver := amdv1alpha1.DriverSpec{Version: "30.20.1"}
+		Expect(matchesDriverImage("registry.example.com/driver:ubuntu-22.04-kernel-30.20.1", driver.Version, driver)).To(BeTrue())
+		Expect(matchesDriverImage("registry.example.com/driver:ubuntu-22.04-kernel-previous", driver.Version, driver)).To(BeFalse())
+	})
+
+	It("does not derive a KMM version label from an arbitrary image during retry", func() {
+		helper := &upgradeMgrHelper{}
+		devConfig := &amdv1alpha1.DeviceConfig{
+			Spec: amdv1alpha1.DeviceConfigSpec{
+				Driver: amdv1alpha1.DriverSpec{SkipBuild: true, UseImage: "registry.example.com/driver:arbitrary", Version: "30.20.1"},
+			},
+		}
+		node := &v1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker-0", Labels: map[string]string{"existing": "version"}}}
+		Expect(helper.resetModuleVersionOnNode(context.Background(), devConfig, node)).To(Succeed())
+		Expect(node.Labels).To(Equal(map[string]string{"existing": "version"}))
+	})
+})
 
 var _ = Describe("getPodsToDrainOrDelete", func() {
 	const nodeName = "worker-0"

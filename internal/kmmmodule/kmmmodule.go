@@ -239,6 +239,9 @@ func (km *kmmModule) SetNodeVersionLabelAsDesired(ctx context.Context, devConfig
 }
 
 func (km *kmmModule) SetBuildConfigMapAsDesired(buildCM *v1.ConfigMap, devConfig *amdv1alpha1.DeviceConfig) error {
+	if devConfig.Spec.Driver.SkipBuild {
+		return fmt.Errorf("cannot generate a driver build ConfigMap with skipBuild enabled")
+	}
 	if buildCM.Data == nil {
 		buildCM.Data = make(map[string]string)
 	}
@@ -503,6 +506,31 @@ func getKernelMappings(kmlog logr.Logger, devConfig *amdv1alpha1.DeviceConfig, i
 }
 
 func GetKM(devConfig *amdv1alpha1.DeviceConfig, node v1.Node, inTreeModuleToRemove string, isOpenShift bool) (kmmv1beta1.KernelMapping, string, error) {
+	if err := utils.ValidatePrebuiltDriverSpec(devConfig.Spec.Driver); err != nil {
+		return kmmv1beta1.KernelMapping{}, "", err
+	}
+	var registryTLS *kmmv1beta1.TLSOptions
+	if (devConfig.Spec.Driver.ImageRegistryTLS.Insecure != nil && *devConfig.Spec.Driver.ImageRegistryTLS.Insecure) ||
+		(devConfig.Spec.Driver.ImageRegistryTLS.InsecureSkipTLSVerify != nil && *devConfig.Spec.Driver.ImageRegistryTLS.InsecureSkipTLSVerify) {
+		registryTLS = &kmmv1beta1.TLSOptions{}
+		if devConfig.Spec.Driver.ImageRegistryTLS.Insecure != nil {
+			registryTLS.Insecure = *devConfig.Spec.Driver.ImageRegistryTLS.Insecure
+		}
+		if devConfig.Spec.Driver.ImageRegistryTLS.InsecureSkipTLSVerify != nil {
+			registryTLS.InsecureSkipTLSVerify = *devConfig.Spec.Driver.ImageRegistryTLS.InsecureSkipTLSVerify
+		}
+	}
+	if devConfig.Spec.Driver.SkipBuild {
+		mapping := kmmv1beta1.KernelMapping{
+			Literal:        strings.TrimSuffix(node.Status.NodeInfo.KernelVersion, "+"),
+			ContainerImage: devConfig.Spec.Driver.UseImage,
+			RegistryTLS:    registryTLS,
+		}
+		if inTreeModuleToRemove != "" {
+			mapping.InTreeModulesToRemove = []string{inTreeModuleToRemove}
+		}
+		return mapping, devConfig.Spec.Driver.Version, nil
+	}
 	driversVersion := devConfig.Spec.Driver.Version
 	driversImage := devConfig.Spec.Driver.Image
 	var err error
@@ -543,18 +571,6 @@ func GetKM(devConfig *amdv1alpha1.DeviceConfig, node v1.Node, inTreeModuleToRemo
 	repoURL := defaultInstallerRepoURL
 	if devConfig.Spec.Driver.AMDGPUInstallerRepoURL != "" {
 		repoURL = devConfig.Spec.Driver.AMDGPUInstallerRepoURL
-	}
-
-	var registryTLS *kmmv1beta1.TLSOptions
-	if (devConfig.Spec.Driver.ImageRegistryTLS.Insecure != nil && *devConfig.Spec.Driver.ImageRegistryTLS.Insecure) ||
-		(devConfig.Spec.Driver.ImageRegistryTLS.InsecureSkipTLSVerify != nil && *devConfig.Spec.Driver.ImageRegistryTLS.InsecureSkipTLSVerify) {
-		registryTLS = &kmmv1beta1.TLSOptions{}
-		if devConfig.Spec.Driver.ImageRegistryTLS.Insecure != nil {
-			registryTLS.Insecure = *devConfig.Spec.Driver.ImageRegistryTLS.Insecure
-		}
-		if devConfig.Spec.Driver.ImageRegistryTLS.InsecureSkipTLSVerify != nil {
-			registryTLS.InsecureSkipTLSVerify = *devConfig.Spec.Driver.ImageRegistryTLS.InsecureSkipTLSVerify
-		}
 	}
 
 	var kmmSign *kmmv1beta1.Sign

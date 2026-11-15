@@ -68,6 +68,10 @@ deviceConfig:
       blacklist: false
       # -- image repository to store out-of-tree driver image, DO NOT put image tag since operator automatically manage it for users
       image: "docker.io/myUserName/driverImage"
+      # -- Use a prebuilt driver image without in-cluster building, pushing or signing; KMM remains enabled
+      skipBuild: false
+      # -- Exact prebuilt driver image with tag or digest; requires skipBuild=true and version, ignores driver.image
+      useImage: ""
       # -- image pull secret for pull/push access of the driver image repository, input secret name like {"name": "mysecret"}
       imageRegistrySecret: {}
       imageRegistryTLS:

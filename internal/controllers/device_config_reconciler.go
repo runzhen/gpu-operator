@@ -1133,6 +1133,15 @@ func (drch *deviceConfigReconcilerHelper) findDeviceConfigsForNMC(ctx context.Co
 
 func (dcrh *deviceConfigReconcilerHelper) handleBuildConfigMap(ctx context.Context, devConfig *amdv1alpha1.DeviceConfig, nodes *v1.NodeList) error {
 	logger := log.FromContext(ctx)
+	if err := utils.ValidatePrebuiltDriverSpec(devConfig.Spec.Driver); err != nil {
+		return err
+	}
+	if devConfig.Spec.Driver.SkipBuild {
+		if !dcrh.kmmWatchEnabled {
+			return fmt.Errorf("spec.driver.skipBuild requires KMM watch to be enabled")
+		}
+		return nil
+	}
 	if !dcrh.shouldUseKMMOperatorLevel(devConfig) {
 		if !dcrh.kmmWatchEnabled && devConfig.Spec.Driver.Enable != nil && *devConfig.Spec.Driver.Enable {
 			logger.Info("KMM watch is disabled but DeviceConfig requests driver installation - drivers will not be installed",

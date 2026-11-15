@@ -10,7 +10,75 @@ The AMD GPU Operator uses the Kernel Module Management (KMM) Operator to deploy 
 
 Users could prepare pre-compiled driver images in advance and import them into the cluster to let KMM skip the driver build stage within the cluster and directly use driver images to load amdgpu kernel modules into the worker nodes.
 
-## How KMM Selects Driver Images
+## Pull-only Installation with an Exact Image
+
+Set `spec.driver.skipBuild=true` and `spec.driver.useImage` to an existing driver
+image with an explicit tag or SHA-256/SHA-512 digest. KMM still loads/unloads the
+kernel modules and manages their lifecycle, but the operator does not generate
+Dockerfile ConfigMaps or KMM Build/Sign configuration. No generated tag is
+appended. Missing images or failed pulls remain errors; they never trigger a
+build, signing job or registry push.
+
+```yaml
+apiVersion: amd.com/v1alpha1
+kind: DeviceConfig
+metadata:
+  name: prebuilt-driver
+  namespace: kube-amd-gpu
+spec:
+  selector:
+    feature.node.kubernetes.io/amd-gpu: "true"
+  driver:
+    enable: true
+    skipBuild: true
+    useImage: registry.example.com/amdgpu-driver:prebuilt
+    version: "30.20.1"
+    # Optional: an existing secret in the same namespace, requiring pull access only.
+    # imageRegistrySecret:
+    #   name: driver-pull-secret
+```
+
+The equivalent Helm installation using this chart is:
+
+```bash
+helm install amd-gpu-operator ./helm-charts-k8s \
+  --namespace kube-amd-gpu --create-namespace \
+  --set kmm.enabled=true \
+  --set deviceConfig.spec.driver.enable=true \
+  --set deviceConfig.spec.driver.skipBuild=true \
+  --set-string deviceConfig.spec.driver.useImage=registry.example.com/amdgpu-driver:prebuilt \
+  --set-string deviceConfig.spec.driver.version=30.20.1
+```
+
+For a digest, replace the `useImage` value with
+`registry.example.com/amdgpu-driver@sha256:<64-hex-digest>`. For a private registry,
+add `--set-string deviceConfig.spec.driver.imageRegistrySecret.name=driver-pull-secret`.
+Existing `imageRegistryTLS` options still apply to pulls. When using
+`helm upgrade`, also set `--set crds.defaultCR.upgrade=true` if Helm should update
+the default DeviceConfig (otherwise update the DeviceConfig yourself).
+
+`driver.image` is ignored in this mode, including its Helm default. An explicit
+`driver.version` is required as the KMM lifecycle/upgrade identity; when replacing
+an image, change this version and follow the existing driver upgrade procedure.
+This mode is compatible with container and VF-passthrough drivers, not
+PF-passthrough, disabled driver installation or disabled KMM.
+
+Do not configure `imageSign`: on Secure Boot nodes, the image must already contain
+signed modules whose certificate is trusted by the hosts. Build-only options
+(`useSourceImage=true`, `amdgpuInstallerRepoURL`, non-default `imageBuild` settings)
+are rejected instead of silently ignored. The CRD's default
+`imageBuild.baseImageRegistry=docker.io` and empty/false build defaults are allowed.
+
+The image must already exist in a reachable registry and contain the KMM-compatible
+module/firmware layout described below. It must match every selected node's
+kernel, OS, architecture and driver type. A single image is used for all selected
+kernels; use separate, non-overlapping DeviceConfigs for incompatible node groups.
+KMM does not verify binary compatibility before loading. A kernel upgrade requires
+a compatible prebuilt image; this mode does not build one automatically.
+Existing build ConfigMaps from an earlier configuration may remain, but are not
+referenced or regenerated in pull-only mode.
+
+## How KMM Selects Driver Images in Default Build Mode
 
 KMM determines the appropriate driver image based on the combination of:
 
@@ -38,7 +106,8 @@ KMM looks for driver images based on tags, the controller will use these methods
 | `coreos` | `coreos-<OS version>-<kernel>-<driver version>` | `coreos-9.6-5.14.0-427.28.1.el9_4.x86_64-6.2.2` |
 | `sles` | `sles-<codestream>-<GA kernel>-default-<driver version>` | `sles-15.7-6.4.0-150700.53-default-31.30` |
 
-When a DeviceConfig is created with driver management enabled (`spec.driver.enable=true`), KMM will:
+When a DeviceConfig is created with driver management enabled (`spec.driver.enable=true`)
+and `spec.driver.skipBuild` is omitted or false, KMM will:
 
 1. Check if a matching driver image exists in the registry
 2. If not found, build the driver image in-cluster using the AMD GPU Operator's Dockerfile

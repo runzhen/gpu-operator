@@ -18,14 +18,82 @@ package validator
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	amdv1alpha1 "github.com/ROCm/gpu-operator/api/v1alpha1"
 	utils "github.com/ROCm/gpu-operator/internal"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+var _ = Describe("ValidateDriverSpec prebuilt image", func() {
+	enabled, disabled := true, false
+	validDriver := func() amdv1alpha1.DriverSpec {
+		return amdv1alpha1.DriverSpec{
+			Enable: &enabled, SkipBuild: true,
+			UseImage: "registry.example.com/driver:Prebuilt-1", Version: "30.20.1",
+			ImageBuild: amdv1alpha1.ImageBuildSpec{BaseImageRegistry: "docker.io"},
+		}
+	}
+	validate := func(driver amdv1alpha1.DriverSpec) error {
+		return ValidateDriverSpec(context.Background(), nil, &amdv1alpha1.DeviceConfig{
+			Spec: amdv1alpha1.DeviceConfigSpec{Driver: driver},
+		})
+	}
+
+	It("accepts explicit tags and digests without consulting build registries", func() {
+		for _, image := range []string{
+			"registry.example.com:5000/driver:Prebuilt-1",
+			"driver:prebuilt",
+			"registry.example.com/driver@sha256:" + strings.Repeat("a", 64),
+			"registry.example.com/driver:prebuilt@sha256:" + strings.Repeat("a", 64),
+			"registry.example.com/driver@sha512:" + strings.Repeat("b", 128),
+		} {
+			driver := validDriver()
+			driver.UseImage = image
+			Expect(validate(driver)).To(Succeed(), image)
+		}
+	})
+
+	DescribeTable("rejects incompatible settings",
+		func(change func(*amdv1alpha1.DriverSpec), field string) {
+			driver := validDriver()
+			change(&driver)
+			err := validate(driver)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring(field))
+		},
+		Entry("missing skipBuild", func(d *amdv1alpha1.DriverSpec) { d.SkipBuild = false }, "skipBuild"),
+		Entry("missing version", func(d *amdv1alpha1.DriverSpec) { d.Version = "" }, "version"),
+		Entry("disabled driver", func(d *amdv1alpha1.DriverSpec) { d.Enable = &disabled }, "enabled"),
+		Entry("PF passthrough", func(d *amdv1alpha1.DriverSpec) { d.DriverType = utils.DriverTypePFPassthrough }, "pf-passthrough"),
+		Entry("signing key only", func(d *amdv1alpha1.DriverSpec) { d.ImageSign.KeySecret = &v1.LocalObjectReference{Name: "key"} }, "imageSign"),
+		Entry("signing cert only", func(d *amdv1alpha1.DriverSpec) { d.ImageSign.CertSecret = &v1.LocalObjectReference{Name: "cert"} }, "imageSign"),
+		Entry("source builds", func(d *amdv1alpha1.DriverSpec) { d.UseSourceImage = &enabled }, "build settings"),
+		Entry("custom installer", func(d *amdv1alpha1.DriverSpec) { d.AMDGPUInstallerRepoURL = "https://example.com" }, "build settings"),
+		Entry("custom base registry", func(d *amdv1alpha1.DriverSpec) { d.ImageBuild.BaseImageRegistry = "example.com" }, "build settings"),
+		Entry("custom source repository", func(d *amdv1alpha1.DriverSpec) { d.ImageBuild.SourceImageRepo = "example.com/source" }, "build settings"),
+		Entry("custom package repository", func(d *amdv1alpha1.DriverSpec) { d.ImageBuild.PackageRepoURL = "https://example.com" }, "build settings"),
+		Entry("custom GPG key", func(d *amdv1alpha1.DriverSpec) { d.ImageBuild.GPGKeyURL = "https://example.com/key" }, "build settings"),
+		Entry("base registry TLS override", func(d *amdv1alpha1.DriverSpec) { d.ImageBuild.BaseImageRegistryTLS.Insecure = &enabled }, "build settings"),
+	)
+
+	It("rejects missing, untagged, malformed and templated image references", func() {
+		for _, image := range []string{
+			"", "registry.example.com/driver", "registry.example.com:5000/driver",
+			"registry.example.com/driver@sha256:bad", "registry.example.com/driver:${KERNEL_FULL_VERSION}",
+			"registry.example.com/$MOD_NAMESPACE/driver:latest", "https://registry.example.com/driver:latest",
+			"registry.example.com/driver:with space",
+		} {
+			driver := validDriver()
+			driver.UseImage = image
+			Expect(validate(driver)).ToNot(Succeed(), image)
+		}
+	})
+})
 
 func TestValidator(t *testing.T) {
 	RegisterFailHandler(Fail)

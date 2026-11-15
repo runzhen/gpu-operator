@@ -175,6 +175,9 @@ type VFIOConfigSpec struct {
 	DeviceIDs []string `json:"deviceIDs,omitempty"`
 }
 
+// +kubebuilder:validation:XValidation:rule="!has(self.skipBuild) || !self.skipBuild || (has(self.useImage) && size(self.useImage) > 0)",message="skipBuild requires useImage"
+// +kubebuilder:validation:XValidation:rule="!has(self.useImage) || size(self.useImage) == 0 || (has(self.skipBuild) && self.skipBuild)",message="useImage requires skipBuild=true"
+// +kubebuilder:validation:XValidation:rule="!has(self.skipBuild) || !self.skipBuild || (has(self.version) && size(self.version) > 0)",message="skipBuild requires version for KMM lifecycle management"
 type DriverSpec struct {
 	// enable driver install. default value is true.
 	// disable is for skipping driver install/uninstall for dryrun or using in-tree amdgpu kernel module
@@ -240,6 +243,17 @@ type DriverSpec struct {
 	// +optional
 	// +kubebuilder:validation:Pattern=`^([a-z0-9]+(?:[._-][a-z0-9]+)*(:[0-9]+)?)(/[$a-zA-Z0-9_]+(?:[._-][$a-zA-Z0-9_]+)*)*(?::[a-z0-9._-]+)?(?:@[a-zA-Z0-9]+:[a-f0-9]+)?$`
 	Image string `json:"image,omitempty"`
+
+	// SkipBuild uses a prebuilt driver image without in-cluster building, pushing or signing.
+	// KMM still manages kernel module loading and lifecycle. Requires useImage and version.
+	// +optional
+	SkipBuild bool `json:"skipBuild,omitempty"`
+
+	// UseImage is the exact prebuilt driver image reference, including a tag or digest.
+	// Requires skipBuild=true. No generated OS/kernel tag is appended; image is ignored in this mode.
+	// The image must contain modules and firmware compatible with every selected node.
+	// +optional
+	UseImage string `json:"useImage,omitempty"`
 
 	// driver image registry TLS setting for the container image
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,displayName="ImageRegistryTLS",xDescriptors={"urn:alm:descriptor:com.amd.deviceconfigs:imageRegistryTLS"}

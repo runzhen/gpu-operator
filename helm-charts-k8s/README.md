@@ -56,6 +56,14 @@ helm install cert-manager jetstack/cert-manager \
 
 ## Quick Start
 
+For pull-only installation from an exact prebuilt driver image, keep KMM enabled
+and set `deviceConfig.spec.driver.enable=true`,
+`deviceConfig.spec.driver.skipBuild=true`,
+`deviceConfig.spec.driver.useImage=<image:tag-or-digest>` and
+`deviceConfig.spec.driver.version=<driver-version>`.
+See [pull-only driver installation](../docs/drivers/precompiled-driver.md#pull-only-installation-with-an-exact-image)
+for complete Helm commands, Secure Boot requirements and incompatible build settings.
+
 ### 1. Add the AMD Helm Repository
 
 ```bash
@@ -214,6 +222,7 @@ Kubernetes: `>= 1.29.0-0`
 | deviceConfig.spec.driver.imageRegistryTLS.insecure | bool | `false` | set to true to use plain HTTP for driver image repository |
 | deviceConfig.spec.driver.imageRegistryTLS.insecureSkipTLSVerify | bool | `false` | set to true to skip TLS validation for driver image repository |
 | deviceConfig.spec.driver.imageSign | object | `{}` | specify the secrets to sign the out-of-tree kernel module inside driver image for secure boot, e.g. input private / public key secret {"keySecret":{"name":"privateKeySecret"},"certSecret":{"name":"publicKeySecret"}} |
+| deviceConfig.spec.driver.skipBuild | bool | `false` | Use a prebuilt driver image without in-cluster building, pushing or signing; KMM remains enabled |
 | deviceConfig.spec.driver.tolerations | list | `[]` | configure driver tolerations so that operator can manage out-of-tree drivers on tainted nodes |
 | deviceConfig.spec.driver.upgradePolicy.enable | bool | `false` | enable/disable automatic driver upgrade feature  |
 | deviceConfig.spec.driver.upgradePolicy.maxParallelUpgrades | int | `3` | how many nodes can be upgraded in parallel |
@@ -225,6 +234,7 @@ Kubernetes: `>= 1.29.0-0`
 | deviceConfig.spec.driver.upgradePolicy.podDeletionPolicy.gracePeriodSeconds | int | `-1` | the time kubernetes waits for a pod to shut down gracefully after receiving a termination signal, zero means immediate, minus value means follow pod defined grace period |
 | deviceConfig.spec.driver.upgradePolicy.podDeletionPolicy.timeoutSeconds | int | `300` | the length of time in seconds to wait before giving up on pod deletion, zero means infinite |
 | deviceConfig.spec.driver.upgradePolicy.rebootRequired | bool | `true` | whether reboot each worker node or not during the driver upgrade |
+| deviceConfig.spec.driver.useImage | string | `""` | Exact prebuilt driver image with tag or digest; requires skipBuild=true and version, ignores driver.image |
 | deviceConfig.spec.driver.version | string | `"30.20.1"` | specify an out-of-tree driver version to install |
 | deviceConfig.spec.metricsExporter.config | object | `{}` | name of the metrics exporter config map, e.g. {"name": "metricConfigMapName"} |
 | deviceConfig.spec.metricsExporter.enable | bool | `true` | enable / disable device metrics exporter |

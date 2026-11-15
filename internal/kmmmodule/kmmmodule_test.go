@@ -36,6 +36,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 
 	//"gopkg.in/yaml.v3"
 	"os"
@@ -77,6 +78,76 @@ var (
 		},
 	}
 )
+
+var _ = Describe("prebuilt driver mappings", func() {
+	enabled := true
+	input := func(image string) *amdv1alpha1.DeviceConfig {
+		return &amdv1alpha1.DeviceConfig{
+			Spec: amdv1alpha1.DeviceConfigSpec{
+				Driver: amdv1alpha1.DriverSpec{
+					Enable: &enabled, SkipBuild: true, UseImage: image, Version: "30.20.1",
+					Image:               "ignored.example.com/build-output",
+					ImageRegistryTLS:    amdv1alpha1.RegistryTLS{InsecureSkipTLSVerify: &enabled},
+					ImageRegistrySecret: &v1.LocalObjectReference{Name: "pull-secret"},
+				},
+			},
+		}
+	}
+
+	It("retains exact tags and digests on Kubernetes and OpenShift without Build or Sign", func() {
+		for _, openshift := range []bool{false, true} {
+			for _, image := range []string{
+				"registry.example.com/driver:Prebuilt-1",
+				"registry.example.com/driver@sha256:" + strings.Repeat("a", 64),
+			} {
+				node := *testNodeList.Items[0].DeepCopy()
+				node.Status.NodeInfo.KernelVersion += "+"
+				mapping, version, err := GetKM(input(image), node, "amdgpu", openshift)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(mapping.ContainerImage).To(Equal(image))
+				Expect(mapping.Literal).To(Equal("6.8.0-40-generic"))
+				Expect(mapping.Build).To(BeNil())
+				Expect(mapping.Sign).To(BeNil())
+				Expect(mapping.RegistryTLS.InsecureSkipTLSVerify).To(BeTrue())
+				Expect(mapping.InTreeModulesToRemove).To(Equal([]string{"amdgpu"}))
+				Expect(version).To(Equal("30.20.1"))
+			}
+		}
+	})
+
+	It("replaces existing build and signing configuration while preserving KMM loading and auth", func() {
+		mod := &kmmv1beta1.Module{}
+		mod.Spec.ModuleLoader.Container.Build = &kmmv1beta1.Build{}
+		mod.Spec.ModuleLoader.Container.Sign = &kmmv1beta1.Sign{}
+		mod.Spec.ModuleLoader.Container.KernelMappings = []kmmv1beta1.KernelMapping{
+			{Build: &kmmv1beta1.Build{}, Sign: &kmmv1beta1.Sign{}},
+		}
+		devConfig := input("registry.example.com/driver:prebuilt")
+		Expect(setKMMModuleLoader(context.Background(), mod, devConfig, false, testNodeList)).To(Succeed())
+		Expect(mod.Spec.ModuleLoader.Container.Build).To(BeNil())
+		Expect(mod.Spec.ModuleLoader.Container.Sign).To(BeNil())
+		Expect(mod.Spec.ModuleLoader.Container.KernelMappings[0].Build).To(BeNil())
+		Expect(mod.Spec.ModuleLoader.Container.KernelMappings[0].Sign).To(BeNil())
+		Expect(mod.Spec.ModuleLoader.Container.Modprobe.ModuleName).To(Equal("amdgpu"))
+		Expect(mod.Spec.ModuleLoader.Container.Version).To(Equal("30.20.1"))
+		Expect(mod.Spec.ImageRepoSecret.Name).To(Equal("pull-secret"))
+	})
+
+	It("rejects signing rather than generating a signing job", func() {
+		devConfig := input("registry.example.com/driver:prebuilt")
+		devConfig.Spec.Driver.ImageSign.KeySecret = &v1.LocalObjectReference{Name: "key"}
+		_, _, err := GetKM(devConfig, testNodeList.Items[0], "", false)
+		Expect(err).To(MatchError(ContainSubstring("imageSign")))
+	})
+
+	It("does not apply build-only OS detection to a prebuilt image", func() {
+		node := *testNodeList.Items[0].DeepCopy()
+		node.Status.NodeInfo.OSImage = "Custom Linux"
+		mapping, _, err := GetKM(input("registry.example.com/driver:prebuilt"), node, "", false)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(mapping.Build).To(BeNil())
+	})
+})
 
 var _ = Describe("setKMMModuleLoader", func() {
 	It("KMM module creation - default input values", func() {

@@ -38,6 +38,9 @@ func ValidateDriverSpec(ctx context.Context, client client.Client, devConfig *am
 		devConfig.Spec.Driver.DriverType = utils.DriverTypeContainer
 	}
 	dSpec := devConfig.Spec.Driver
+	if err := utils.ValidatePrebuiltDriverSpec(dSpec); err != nil {
+		return err
+	}
 
 	switch dSpec.DriverType {
 	case utils.DriverTypeContainer,
@@ -89,7 +92,7 @@ func ValidateDriverSpec(ctx context.Context, client client.Client, devConfig *am
 		}
 	}
 
-	if dSpec.Version != "" {
+	if dSpec.Version != "" && !dSpec.SkipBuild {
 		if err := validateSLESDriverVersion(ctx, client, devConfig, dSpec.Version); err != nil {
 			return err
 		}

@@ -507,6 +507,13 @@ func (h *upgradeMgrHelper) isNodeNmcStatusMissing(ctx context.Context, node *v1.
 	return false
 }
 
+func matchesDriverImage(image, version string, driver amdv1alpha1.DriverSpec) bool {
+	if driver.SkipBuild {
+		return image == driver.UseImage
+	}
+	return strings.HasSuffix(image, version)
+}
+
 // Handle Driver installation for ready nodes.
 func (h *upgradeMgrHelper) isNodeReady(ctx context.Context, node *v1.Node, deviceConfig *amdv1alpha1.DeviceConfig) bool {
 
@@ -515,7 +522,7 @@ func (h *upgradeMgrHelper) isNodeReady(ctx context.Context, node *v1.Node, devic
 		// If driver install is done but CR version not specified, get default version
 		driverVersion, _ := utils.GetDriverVersion(*node, *deviceConfig)
 
-		if strings.HasSuffix(nodeStatus.ContainerImage, driverVersion) {
+		if matchesDriverImage(nodeStatus.ContainerImage, driverVersion, deviceConfig.Spec.Driver) {
 
 			currentState := h.getNodeStatus(node.Name)
 
@@ -1028,6 +1035,12 @@ func (h *upgradeMgrHelper) updateModuleVersionOnNode(ctx context.Context, device
 
 func (h *upgradeMgrHelper) resetModuleVersionOnNode(ctx context.Context, deviceConfig *amdv1alpha1.DeviceConfig, node *v1.Node) error {
 	logger := log.FromContext(ctx)
+	if deviceConfig.Spec.Driver.SkipBuild {
+		// Arbitrary tags/digests do not encode the loaded version. Keep the current
+		// desired version on retry; KMM retries the same pull/load configuration.
+		logger.Info("Keeping KMM version label during prebuilt driver retry", "node", node.Name)
+		return nil
+	}
 
 	labelKey := fmt.Sprintf("kmm.node.kubernetes.io/version-module.%s.%s", deviceConfig.Namespace, deviceConfig.Name)
 
@@ -1149,7 +1162,8 @@ func (h *upgradeMgrHelper) handleNodeReboot(ctx context.Context, node *v1.Node, 
 			nmcObj := &kmmv1beta1.NodeModulesConfig{}
 			if err := h.client.Get(ctx, types.NamespacedName{Namespace: dc.Namespace, Name: node.Name}, nmcObj); err == nil {
 				for _, status := range nmcObj.Status.Modules {
-					if strings.HasSuffix(status.Config.ContainerImage, dc.Spec.Driver.Version) {
+					if status.Name == dc.Name && status.Namespace == dc.Namespace &&
+						matchesDriverImage(status.Config.ContainerImage, dc.Spec.Driver.Version, dc.Spec.Driver) {
 						return
 					}
 				}

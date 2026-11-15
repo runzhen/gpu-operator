@@ -664,6 +664,31 @@ var _ = Describe("handleBuildConfigMap", func() {
 		err := dcrh.handleBuildConfigMap(ctx, devConfig, testNodeList)
 		Expect(err).ToNot(HaveOccurred())
 	})
+
+	It("does not access ConfigMaps or generate Dockerfiles in pull-only mode", func() {
+		input := devConfig.DeepCopy()
+		input.Spec.Driver.SkipBuild = true
+		input.Spec.Driver.UseImage = "registry.example.com/driver:prebuilt"
+		input.Spec.Driver.Version = "30.20.1"
+		Expect(dcrh.handleBuildConfigMap(ctx, input, testNodeList)).To(Succeed())
+	})
+
+	It("rejects pull-only mode without an image before generating ConfigMaps", func() {
+		input := devConfig.DeepCopy()
+		input.Spec.Driver.SkipBuild = true
+		input.Spec.Driver.Version = "30.20.1"
+		Expect(dcrh.handleBuildConfigMap(ctx, input, testNodeList)).ToNot(Succeed())
+	})
+
+	It("rejects pull-only installation when KMM watch is disabled", func() {
+		dcrh = newDeviceConfigReconcilerHelper(kubeClient, kmmHelper, nil, nil, nil, nil, nil, nil, nil, nil, false, false)
+		input := devConfig.DeepCopy()
+		input.Spec.Driver.SkipBuild = true
+		input.Spec.Driver.UseImage = "registry.example.com/driver:prebuilt"
+		input.Spec.Driver.Version = "30.20.1"
+		err := dcrh.handleBuildConfigMap(ctx, input, testNodeList)
+		Expect(err).To(MatchError(ContainSubstring("KMM watch")))
+	})
 })
 
 var _ = Describe("handleNodeLabeller", func() {

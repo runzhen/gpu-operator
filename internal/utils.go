@@ -496,6 +496,43 @@ func UpdateDriverTypeNodeLabel(ctx context.Context, cli client.Client, devConfig
 	return nil
 }
 
+// ValidatePrebuiltDriverSpec checks pull-only settings before constructing any KMM build or sign resources.
+func ValidatePrebuiltDriverSpec(driver v1alpha1.DriverSpec) error {
+	if !driver.SkipBuild {
+		if driver.UseImage != "" {
+			return fmt.Errorf("spec.driver.useImage requires spec.driver.skipBuild=true")
+		}
+		return nil
+	}
+	if driver.Enable != nil && !*driver.Enable {
+		return fmt.Errorf("spec.driver.skipBuild requires driver installation to be enabled")
+	}
+	if driver.DriverType == DriverTypePFPassthrough {
+		return fmt.Errorf("spec.driver.skipBuild is incompatible with pf-passthrough, which does not use KMM")
+	}
+	if driver.Version == "" {
+		return fmt.Errorf("spec.driver.version is required with skipBuild for KMM lifecycle management")
+	}
+	if !prebuiltDriverImageRE.MatchString(driver.UseImage) {
+		return fmt.Errorf("spec.driver.useImage must be an exact image reference with an explicit tag or sha256/sha512 digest (no templates)")
+	}
+	if driver.ImageSign.KeySecret != nil || driver.ImageSign.CertSecret != nil {
+		return fmt.Errorf("spec.driver.imageSign is incompatible with skipBuild; sign kernel modules before publishing the image")
+	}
+	build := driver.ImageBuild
+	if (driver.UseSourceImage != nil && *driver.UseSourceImage) ||
+		driver.AMDGPUInstallerRepoURL != "" ||
+		(build.BaseImageRegistry != "" && build.BaseImageRegistry != "docker.io") ||
+		build.SourceImageRepo != "" || build.PackageRepoURL != "" || build.GPGKeyURL != "" ||
+		(build.BaseImageRegistryTLS.Insecure != nil && *build.BaseImageRegistryTLS.Insecure) ||
+		(build.BaseImageRegistryTLS.InsecureSkipTLSVerify != nil && *build.BaseImageRegistryTLS.InsecureSkipTLSVerify) {
+		return fmt.Errorf("spec.driver build settings are incompatible with skipBuild")
+	}
+	return nil
+}
+
+var prebuiltDriverImageRE = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[a-f0-9]{64}|@sha512:[a-f0-9]{128}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[a-f0-9]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha512:[a-f0-9]{128})$`)
+
 // ShouldUseKMM return true if KMM needs to be triggered otherwise return false
 func ShouldUseKMM(devConfig *v1alpha1.DeviceConfig) bool {
 	if devConfig == nil {

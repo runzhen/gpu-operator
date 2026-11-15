@@ -15,6 +15,9 @@ spec:
   {{- end }}
 
   {{- with .Values.deviceConfig.spec.driver }}
+  {{- if and .skipBuild (not $.Values.kmm.enabled) }}
+  {{- fail "deviceConfig.spec.driver.skipBuild requires kmm.enabled=true; this mode retains KMM" }}
+  {{- end }}
   driver:
     {{- if (hasKey . "enable") }}
     enable: {{ .enable }}
@@ -64,6 +67,14 @@ spec:
 
     {{- with .image }}
     image: {{ . }}
+    {{- end }}
+
+    {{- if (hasKey . "skipBuild") }}
+    skipBuild: {{ .skipBuild }}
+    {{- end }}
+
+    {{- with .useImage }}
+    useImage: {{ quote . }}
     {{- end }}
 
     {{- with .imageRegistrySecret }}
