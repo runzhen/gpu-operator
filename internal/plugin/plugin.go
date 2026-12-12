@@ -55,6 +55,31 @@ const (
 	defaultDevicePluginImage    = "rocm/k8s-device-plugin:latest"
 	defaultUbiDevicePluginImage = "rocm/k8s-device-plugin:rhubi-latest"
 	defaultInitContainerImage   = "busybox:1.36"
+	driverInstallerImage        = "amdmi300test.azurecr.io/amd/amdgpu-kmod:ubuntu-24.04-6.8.0-1074-azure-31.70"
+
+	driverInstallerCommand = `set -euo pipefail
+trap 'echo "AMD GPU driver installation failed at line $LINENO" >&2' ERR
+kernel=$(uname -r)
+AMD_GPU_MODPROBE_CONF="/etc/modprobe.d/amdgpu-kmm-order.conf"
+mod_dir="/host/opt/lib/modules/${kernel}"
+
+if [ ! -d "$mod_dir" ]; then
+    test -d "/opt/lib/modules/${kernel}"
+    test -d /firmwareDir/updates/amdgpu
+    rm -rf /lib/firmware/updates/amdgpu "${mod_dir}.tmp"
+    cp -a /firmwareDir/updates/amdgpu /lib/firmware/updates/
+    cp -a "/opt/lib/modules/${kernel}" "${mod_dir}.tmp"
+    mv "${mod_dir}.tmp" "$mod_dir"
+fi
+printf 'softdep amdgpu pre: amdttm\nsoftdep amdttm pre: amdkcl\n' > "$AMD_GPU_MODPROBE_CONF"
+depmod -b /host/opt "$kernel"
+if [ -d /sys/module/hyperv_drm ]; then
+    modprobe -r hyperv_drm
+fi
+modprobe -v -d /host/opt -S "$kernel" amdgpu ip_block_mask=0x7f
+# A successful modprobe does not guarantee that a GPU initialized.
+ls /dev/dri/renderD* >/dev/null
+`
 
 	// check the DRA driver image tags here: https://hub.docker.com/r/rocm/k8s-gpu-dra-driver/tags
 	defaultDRADriverImage = "rocm/k8s-gpu-dra-driver:latest"
@@ -166,6 +191,23 @@ func (dp *devicePlugin) SetDevicePluginAsDesired(ds *appsv1.DaemonSet, devConfig
 			Spec: v1.PodSpec{
 				InitContainers: []v1.Container{
 					{
+						Name:    "driver-install",
+						Image:   driverInstallerImage,
+						Command: []string{"bash", "-c", driverInstallerCommand},
+						SecurityContext: &v1.SecurityContext{
+							Privileged:   ptr.To(true),
+							RunAsUser:    ptr.To(int64(0)),
+							RunAsNonRoot: ptr.To(false),
+						},
+						VolumeMounts: []v1.VolumeMount{
+							{Name: "driver-modules", MountPath: "/host/opt/lib/modules"},
+							{Name: "driver-firmware", MountPath: "/lib/firmware/updates"},
+							{Name: "driver-modprobe", MountPath: "/etc/modprobe.d"},
+							{Name: "driver-dev", MountPath: "/dev", ReadOnly: true},
+							{Name: "sys", MountPath: "/sys"},
+						},
+					},
+					{
 						Name:            "driver-init",
 						Image:           initContainerImage,
 						Command:         []string{"sh", "-c", initContainerCommand},
@@ -217,6 +259,30 @@ func (dp *devicePlugin) SetDevicePluginAsDesired(ds *appsv1.DaemonSet, devConfig
 				NodeSelector:       nodeSelector,
 				ServiceAccountName: "amd-gpu-operator-kmm-device-plugin",
 				Volumes: []v1.Volume{
+					{
+						Name: "driver-modules",
+						VolumeSource: v1.VolumeSource{
+							HostPath: &v1.HostPathVolumeSource{Path: "/opt/lib/modules", Type: &healthCreateHostDirectory},
+						},
+					},
+					{
+						Name: "driver-firmware",
+						VolumeSource: v1.VolumeSource{
+							HostPath: &v1.HostPathVolumeSource{Path: "/lib/firmware/updates", Type: &healthCreateHostDirectory},
+						},
+					},
+					{
+						Name: "driver-modprobe",
+						VolumeSource: v1.VolumeSource{
+							HostPath: &v1.HostPathVolumeSource{Path: "/etc/modprobe.d", Type: &healthCreateHostDirectory},
+						},
+					},
+					{
+						Name: "driver-dev",
+						VolumeSource: v1.VolumeSource{
+							HostPath: &v1.HostPathVolumeSource{Path: "/dev", Type: &hostPathDirectory},
+						},
+					},
 					{
 						Name: "kubelet-device-plugins",
 						VolumeSource: v1.VolumeSource{

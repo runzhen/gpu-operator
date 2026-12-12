@@ -4,7 +4,7 @@
 # Example: node-feature-discovery.imagePullSecrets: [{"name": "my-secret"}]
 node-feature-discovery:
   # -- Set to true/false to enable/disable the installation of node feature discovery (NFD) operator
-  enabled: true
+  enabled: false
   worker:
     # -- Set tolerations for NFD worker daemonset
     tolerations:
@@ -23,15 +23,15 @@ node-feature-discovery:
 # webhookServer.webhookServer.imagePullSecrets
 kmm:
   # -- Set to true/false to enable/disable the installation of kernel module management (KMM) operator subchart
-  enabled: true
+  enabled: false
   # -- Set to true/false to enable/disable GPU operator watching and using KMM resources
-  watch: true
+  watch: false
 # Remediation related configs
 remediation:
   # -- Set to true/false to enable/disable the installation of remediation workflow controller
-  enabled: true
+  enabled: false
   # -- Set to true/false to enable/disable the installation of Argo CRDs used by the remediation workflow controller
-  installCRDs: true
+  installCRDs: false
   # -- Set the controller image for remediation workflow controller deployment
   controller:
     image: "quay.io/argoproj/workflow-controller:v4.0.3"
@@ -47,7 +47,7 @@ remediation:
                 - key: node-role.kubernetes.io/control-plane
                   operator: Exists
 # -- Default NFD rule will detect amd gpu based on pci vendor ID
-installdefaultNFDRule: true
+installdefaultNFDRule: false
 # -- CRD will be patched as pre-upgrade/pre-rollback hook when doing helm upgrade/rollback to current helm chart
 upgradeCRD: true
 crds:
@@ -132,7 +132,7 @@ deviceConfig:
       # -- pass supported flags and their values while starting device plugin daemonset, e.g. {"resource_naming_strategy": "single"} or {"resource_naming_strategy": "mixed"}
       devicePluginArguments: {}
       # -- enable / disable node labeller
-      enableNodeLabeller: true
+      enableNodeLabeller: false
       # -- node labeller image
       nodeLabellerImage: rocm/k8s-device-plugin:labeller-latest
       # -- node labeller image pull policy
@@ -154,7 +154,7 @@ deviceConfig:
         maxUnavailable: 1
     metricsExporter:
       # -- enable / disable device metrics exporter
-      enable: true
+      enable: false
       # -- type of service for exposing metrics endpoint, ClusterIP or NodePort
       serviceType: ClusterIP
       # -- internal port used for in-cluster and node access to pull metrics from the metrics-exporter (default 5000).

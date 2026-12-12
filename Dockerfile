@@ -31,9 +31,6 @@ COPY LICENSE LICENSE
 
 # Copy the helm charts
 COPY helm-charts-k8s helm-charts-k8s
-# need to decompress nfd subchart for k8s chart, in preparation for copying out CRD
-RUN cd helm-charts-k8s/charts && \
-    tar -xvzf node-feature-discovery-chart-0.18.3.tgz
 
 ARG TARGET
 
@@ -52,7 +49,6 @@ COPY --from=builder /opt/app-root/src/kubectl /usr/local/bin/kubectl
 COPY --from=builder /opt/app-root/src/LICENSE /licenses/LICENSE
 COPY --from=builder /opt/app-root/src/helm-charts-k8s/crds/deviceconfig-crd.yaml \
     /opt/app-root/src/helm-charts-k8s/crds/remediationworkflowstatus-crd.yaml \
-    /opt/app-root/src/helm-charts-k8s/charts/node-feature-discovery/crds/nfd-api-crds.yaml \
     /opt/app-root/src/helm-charts-k8s/charts/kmm/crds/module-crd.yaml \
     /opt/app-root/src/helm-charts-k8s/charts/kmm/crds/nodemodulesconfig-crd.yaml \
     /opt/app-root/src/helm-charts-k8s/charts/remediation-crds/crds/clusterworkflowtemplate-crd.yaml \

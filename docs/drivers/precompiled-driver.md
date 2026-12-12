@@ -10,6 +10,28 @@ The AMD GPU Operator uses the Kernel Module Management (KMM) Operator to deploy 
 
 Users could prepare pre-compiled driver images in advance and import them into the cluster to let KMM skip the driver build stage within the cluster and directly use driver images to load amdgpu kernel modules into the worker nodes.
 
+## Device plugin driver installer
+
+The device plugin DaemonSet runs a privileged, root `driver-install` init container
+before `driver-init`, using
+`amdmi300test.azurecr.io/amd/amdgpu-kmod:ubuntu-24.04-6.8.0-1074-azure-31.70`.
+This installer is specific to Ubuntu 24.04 nodes running kernel
+`6.8.0-1074-azure` and is not intended for PF/VF passthrough.
+Set `spec.driver.enable=false` when using it instead of KMM driver management;
+otherwise the existing KMM readiness node selector still applies.
+Configure registry access through `spec.commonConfig.imageRegistrySecrets` if
+the registry requires authentication. Cluster admission policies must permit
+privileged containers and writable hostPath volumes.
+
+The image must contain `/opt/lib/modules/$(uname -r)` and
+`/firmwareDir/updates/amdgpu`, plus Bash and kmod utilities. Writable host mounts
+persist modules in `/opt/lib/modules`, firmware in `/lib/firmware/updates`, and
+soft dependencies in `/etc/modprobe.d/amdgpu-kmm-order.conf`. Existing per-kernel
+module directories skip the copy step. The installer runs `depmod`, removes
+`hyperv_drm` if loaded, and loads `amdgpu` with `ip_block_mask=0x7f`. Startup fails
+if installation fails or no host `/dev/dri/renderD*` device exists. DRA and other
+components are unchanged.
+
 ## How KMM Selects Driver Images
 
 KMM determines the appropriate driver image based on the combination of:
