@@ -59,8 +59,7 @@ const (
 
 	driverInstallerCommand = `set -euo pipefail
 trap 'echo "AMD GPU driver installation failed at line $LINENO" >&2' ERR
-#kernel=$(uname -r)
-kernel=6.8.0-1073-azure
+kernel=$(uname -r)
 AMD_GPU_MODPROBE_CONF="/etc/modprobe.d/amdgpu-kmm-order.conf"
 mod_dir="/host/opt/lib/modules/${kernel}"
 
@@ -202,6 +201,7 @@ func (dp *devicePlugin) SetDevicePluginAsDesired(ds *appsv1.DaemonSet, devConfig
 						},
 						VolumeMounts: []v1.VolumeMount{
 							{Name: "driver-modules", MountPath: "/host/opt/lib/modules"},
+							{Name: "host-modules", MountPath: "/lib/modules", ReadOnly: true},
 							{Name: "driver-firmware", MountPath: "/lib/firmware/updates"},
 							{Name: "driver-modprobe", MountPath: "/etc/modprobe.d"},
 							{Name: "driver-dev", MountPath: "/dev", ReadOnly: true},
@@ -260,6 +260,12 @@ func (dp *devicePlugin) SetDevicePluginAsDesired(ds *appsv1.DaemonSet, devConfig
 				NodeSelector:       nodeSelector,
 				ServiceAccountName: "amd-gpu-operator-kmm-device-plugin",
 				Volumes: []v1.Volume{
+					{
+						Name: "host-modules",
+						VolumeSource: v1.VolumeSource{
+							HostPath: &v1.HostPathVolumeSource{Path: "/lib/modules", Type: &hostPathDirectory},
+						},
+					},
 					{
 						Name: "driver-modules",
 						VolumeSource: v1.VolumeSource{

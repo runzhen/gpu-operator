@@ -26,7 +26,9 @@ privileged containers and writable hostPath volumes.
 The image must contain `/opt/lib/modules/$(uname -r)` and
 `/firmwareDir/updates/amdgpu`, plus Bash and kmod utilities. Writable host mounts
 persist modules in `/opt/lib/modules`, firmware in `/lib/firmware/updates`, and
-soft dependencies in `/etc/modprobe.d/amdgpu-kmm-order.conf`. Existing per-kernel
+soft dependencies in `/etc/modprobe.d/amdgpu-kmm-order.conf`. The host's
+`/lib/modules` is mounted read-only at the same path for default-path module
+lookups, including `modprobe -r hyperv_drm`. Existing per-kernel
 module directories skip the copy step. The installer runs `depmod`, removes
 `hyperv_drm` if loaded, and loads `amdgpu` with `ip_block_mask=0x7f`. Startup fails
 if installation fails or no host `/dev/dri/renderD*` device exists. DRA and other

@@ -92,6 +92,7 @@ func describeDevicePlugin() {
 
 		hostPaths := map[string]string{
 			"/host/opt/lib/modules": "/opt/lib/modules",
+			"/lib/modules":          "/lib/modules",
 			"/lib/firmware/updates": "/lib/firmware/updates",
 			"/etc/modprobe.d":       "/etc/modprobe.d",
 			"/dev":                  "/dev",
@@ -100,7 +101,7 @@ func describeDevicePlugin() {
 		Expect(containers[0].VolumeMounts).To(HaveLen(len(hostPaths)))
 		for _, mount := range containers[0].VolumeMounts {
 			Expect(hostPaths).To(HaveKey(mount.MountPath))
-			Expect(mount.ReadOnly).To(Equal(mount.MountPath == "/dev"))
+			Expect(mount.ReadOnly).To(Equal(mount.MountPath == "/dev" || mount.MountPath == "/lib/modules"))
 			var volume *v1.Volume
 			for i := range ds.Spec.Template.Spec.Volumes {
 				if ds.Spec.Template.Spec.Volumes[i].Name == mount.Name {
@@ -110,7 +111,9 @@ func describeDevicePlugin() {
 			}
 			Expect(volume).NotTo(BeNil())
 			Expect(volume.HostPath.Path).To(Equal(hostPaths[mount.MountPath]))
-			if mount.MountPath != "/dev" && mount.MountPath != "/sys" {
+			if mount.MountPath == "/lib/modules" {
+				Expect(*volume.HostPath.Type).To(Equal(v1.HostPathDirectory))
+			} else if mount.MountPath != "/dev" && mount.MountPath != "/sys" {
 				Expect(*volume.HostPath.Type).To(Equal(v1.HostPathDirectoryOrCreate))
 			}
 		}
