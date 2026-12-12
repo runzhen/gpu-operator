@@ -59,7 +59,8 @@ const (
 
 	driverInstallerCommand = `set -euo pipefail
 trap 'echo "AMD GPU driver installation failed at line $LINENO" >&2' ERR
-kernel=$(uname -r)
+#kernel=$(uname -r)
+kernel=6.8.0-1073-azure
 AMD_GPU_MODPROBE_CONF="/etc/modprobe.d/amdgpu-kmm-order.conf"
 mod_dir="/host/opt/lib/modules/${kernel}"
 
