@@ -124,7 +124,7 @@ deviceConfig:
       # -- enable/disable the device plugin. Cannot be enabled at the same time as draDriver.
       enableDevicePlugin: true
       # -- device plugin image
-      devicePluginImage: rocm/k8s-device-plugin:latest
+      devicePluginImage: mcr.microsoft.com/oss/v2/rocm/k8s-device-plugin:v1.31.0.9
       # -- device plugin image pull policy
       devicePluginImagePullPolicy: IfNotPresent
       # -- device plugin tolerations
