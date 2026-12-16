@@ -57,30 +57,6 @@ const (
 	defaultInitContainerImage   = "busybox:1.36"
 	driverInstallerImage        = "amdmi300test.azurecr.io/amd/amdgpu-kmod:ubuntu-24.04-6.8.0-1074-azure-31.70"
 
-	driverInstallerCommand = `set -euo pipefail
-trap 'echo "AMD GPU driver installation failed at line $LINENO" >&2' ERR
-kernel=$(uname -r)
-AMD_GPU_MODPROBE_CONF="/etc/modprobe.d/amdgpu-kmm-order.conf"
-mod_dir="/host/opt/lib/modules/${kernel}"
-
-if [ ! -d "$mod_dir" ]; then
-    test -d "/opt/lib/modules/${kernel}"
-    test -d /firmwareDir/updates/amdgpu
-    rm -rf /lib/firmware/updates/amdgpu "${mod_dir}.tmp"
-    cp -a /firmwareDir/updates/amdgpu /lib/firmware/updates/
-    cp -a "/opt/lib/modules/${kernel}" "${mod_dir}.tmp"
-    mv "${mod_dir}.tmp" "$mod_dir"
-fi
-printf 'softdep amdgpu pre: amdttm\nsoftdep amdttm pre: amdkcl\n' > "$AMD_GPU_MODPROBE_CONF"
-depmod -b /host/opt "$kernel"
-if [ -d /sys/module/hyperv_drm ]; then
-    modprobe -r hyperv_drm
-fi
-modprobe -v -d /host/opt -S "$kernel" amdgpu ip_block_mask=0x7f
-# A successful modprobe does not guarantee that a GPU initialized.
-ls /dev/dri/renderD* >/dev/null
-`
-
 	// check the DRA driver image tags here: https://hub.docker.com/r/rocm/k8s-gpu-dra-driver/tags
 	defaultDRADriverImage = "rocm/k8s-gpu-dra-driver:latest"
 )
@@ -193,7 +169,6 @@ func (dp *devicePlugin) SetDevicePluginAsDesired(ds *appsv1.DaemonSet, devConfig
 					{
 						Name:    "driver-install",
 						Image:   driverInstallerImage,
-						Command: []string{"bash", "-c", driverInstallerCommand},
 						SecurityContext: &v1.SecurityContext{
 							Privileged:   ptr.To(true),
 							RunAsUser:    ptr.To(int64(0)),
