@@ -303,6 +303,21 @@ func (mr *MockdeviceConfigReconcilerHelperAPIMockRecorder) handleModuleUpgrade(c
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "handleModuleUpgrade", reflect.TypeOf((*MockdeviceConfigReconcilerHelperAPI)(nil).handleModuleUpgrade), ctx, devConfig, nodes, delete)
 }
 
+// handlePrebuiltDriverInstall mocks base method.
+func (m *MockdeviceConfigReconcilerHelperAPI) handlePrebuiltDriverInstall(ctx context.Context, devConfig *v1alpha1.DeviceConfig, nodes *v1.NodeList) (controllerruntime.Result, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "handlePrebuiltDriverInstall", ctx, devConfig, nodes)
+	ret0, _ := ret[0].(controllerruntime.Result)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// handlePrebuiltDriverInstall indicates an expected call of handlePrebuiltDriverInstall.
+func (mr *MockdeviceConfigReconcilerHelperAPIMockRecorder) handlePrebuiltDriverInstall(ctx, devConfig, nodes any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "handlePrebuiltDriverInstall", reflect.TypeOf((*MockdeviceConfigReconcilerHelperAPI)(nil).handlePrebuiltDriverInstall), ctx, devConfig, nodes)
+}
+
 // handleNodeLabeller mocks base method.
 func (m *MockdeviceConfigReconcilerHelperAPI) handleNodeLabeller(ctx context.Context, devConfig *v1alpha1.DeviceConfig, nodes *v1.NodeList) error {
 	m.ctrl.T.Helper()

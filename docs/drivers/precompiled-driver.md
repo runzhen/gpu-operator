@@ -326,6 +326,45 @@ kubectl create secret docker-registry docker-auth \
 
 - if you are hosting driver images in DockerHub, you don't need to specify the parameter `--docker-server`
 
+## Installing Pre-built Drivers Without KMM
+
+The operator can install a pre-built driver image directly, without KMM, when
+`spec.driver.prebuiltDriverImage` is set in the DeviceConfig and
+`spec.driver.enable` is `false`. Leave it empty (the default) to disable this:
+
+```yaml
+spec:
+  driver:
+    enable: false
+    prebuiltDriverImage: registry.example.com/amd/amdgpu-kmod:<tag>
+```
+
+With Helm, set `deviceConfig.spec.driver.prebuiltDriverImage`.
+
+Before reconciling the device plugin, the operator creates one privileged pod
+per selected node, named `<DeviceConfig>-prebuilt-driver-install-<node>`. Each pod
+runs the image's own ENTRYPOINT with host mounts for `/opt/lib/modules`
+(at `/host/opt/lib/modules`), `/lib/modules` (read-only), `/lib/firmware/updates`,
+`/etc/modprobe.d`, `/dev` (read-only), and `/sys`. The entrypoint must exit
+non-zero on failure.
+
+After a pod succeeds, the operator annotates the node with
+`amd.com/prebuilt-driver-image=<image>` and
+`amd.com/prebuilt-driver-boot-id=<node boot ID>`, then deletes the pod. Nodes
+whose annotations match the current image and boot ID are skipped. Because
+loaded kernel modules do not survive a reboot, a node reboot (new boot ID) or an
+image change runs the installer again. The image entrypoint should skip copying
+files that already exist, so reruns only reload the driver. To force a reinstall,
+remove either annotation. Failed pods are deleted and retried.
+
+KMM driver management and the prebuilt installer are mutually exclusive: enable
+one or neither. A DeviceConfig that sets `prebuiltDriverImage` while
+`spec.driver.enable` is `true` or omitted (the CRD defaults it to `true`) fails
+validation, and the operator reconciles nothing for it until fixed. The installer
+is also skipped for a passthrough `driverType`. Pull secrets come from
+`spec.commonConfig.imageRegistrySecrets`. The device plugin's `driver-init`
+container still waits until `amdgpu` is loaded.
+
 ## Using Custom Package Repositories
 
 If you need to use a custom package repository mirror (when `repo.radeon.com` is not accessible or you want to use a different mirror), you can configure custom package repository URLs in your DeviceConfig:

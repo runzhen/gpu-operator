@@ -50,6 +50,10 @@ func ValidateDriverSpec(ctx context.Context, client client.Client, devConfig *am
 
 	// The CRD defaults driver.enable to true when the field is omitted.
 	driverEnabled := dSpec.Enable == nil || *dSpec.Enable
+	if driverEnabled && dSpec.PrebuiltDriverImage != "" {
+		return fmt.Errorf("spec.driver.prebuiltDriverImage requires spec.driver.enable=false: " +
+			"KMM driver management and prebuilt driver install cannot be enabled together")
+	}
 	if driverEnabled && dSpec.DriverType == utils.DriverTypeVFPassthrough && dSpec.Version == "" {
 		return fmt.Errorf("spec.driver.version is required for enabled %s", dSpec.DriverType)
 	}

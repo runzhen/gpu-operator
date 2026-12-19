@@ -707,6 +707,14 @@ spec:
                           type: string
                         type: array
                     type: object
+                  prebuiltDriverImage:
+                    description: |-
+                      prebuilt driver installer image with tag; when set and enable is false, the operator runs a one-shot
+                      install pod per selected node using the image entrypoint before deploying the device plugin.
+                      It reruns after a node reboot or image change; progress is recorded in node annotations
+                      amd.com/prebuilt-driver-image and amd.com/prebuilt-driver-boot-id
+                    pattern: ^([a-z0-9]+(?:[._-][a-z0-9]+)*(:[0-9]+)?)(/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[a-zA-Z0-9._-]+)?(?:@[a-zA-Z0-9]+:[a-f0-9]+)?$
+                    type: string
                   tolerations:
                     description: tolerations for kmm module object
                     items:

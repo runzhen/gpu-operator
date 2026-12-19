@@ -25,6 +25,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 )
 
 func TestValidator(t *testing.T) {
@@ -68,6 +69,31 @@ var _ = Describe("ValidateDevicePluginSpec", func() {
 	It("rejects an unknown flag", func() {
 		Expect(validate(map[string]string{"resource_naming": utils.SingleStrategy})).ToNot(Succeed())
 	})
+})
+
+var _ = Describe("ValidateDriverSpec prebuilt driver image", func() {
+	const image = "registry.example.com/amd/amdgpu-kmod:v1"
+
+	DescribeTable("allows KMM or prebuilt driver install, but not both",
+		func(enable *bool, prebuiltImage string, wantErr bool) {
+			err := ValidateDriverSpec(context.Background(), nil, &amdv1alpha1.DeviceConfig{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-config", Namespace: "test-namespace"},
+				Spec: amdv1alpha1.DeviceConfigSpec{
+					Driver: amdv1alpha1.DriverSpec{Enable: enable, PrebuiltDriverImage: prebuiltImage},
+				},
+			})
+			if wantErr {
+				Expect(err).To(HaveOccurred())
+				Expect(err.Error()).To(ContainSubstring("spec.driver.prebuiltDriverImage"))
+			} else {
+				Expect(err).ToNot(HaveOccurred())
+			}
+		},
+		Entry("KMM enabled with prebuilt image", ptr.To(true), image, true),
+		Entry("enable omitted (CRD default true) with prebuilt image", nil, image, true),
+		Entry("prebuilt only", ptr.To(false), image, false),
+		Entry("both disabled", ptr.To(false), "", false),
+	)
 })
 
 var _ = Describe("ValidateDriverSpec passthrough requirements", func() {

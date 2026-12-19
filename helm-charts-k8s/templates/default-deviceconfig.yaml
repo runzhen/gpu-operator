@@ -66,6 +66,10 @@ spec:
     image: {{ . }}
     {{- end }}
 
+    {{- with .prebuiltDriverImage }}
+    prebuiltDriverImage: {{ . }}
+    {{- end }}
+
     {{- with .imageRegistrySecret }}
     imageRegistrySecret:
       {{- toYaml . | nindent 6 }}

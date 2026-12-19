@@ -241,6 +241,15 @@ type DriverSpec struct {
 	// +kubebuilder:validation:Pattern=`^([a-z0-9]+(?:[._-][a-z0-9]+)*(:[0-9]+)?)(/[$a-zA-Z0-9_]+(?:[._-][$a-zA-Z0-9_]+)*)*(?::[a-z0-9._-]+)?(?:@[a-zA-Z0-9]+:[a-f0-9]+)?$`
 	Image string `json:"image,omitempty"`
 
+	// prebuilt driver installer image with tag; when set and enable is false, the operator runs a one-shot
+	// install pod per selected node using the image entrypoint before deploying the device plugin.
+	// It reruns after a node reboot or image change; progress is recorded in node annotations
+	// amd.com/prebuilt-driver-image and amd.com/prebuilt-driver-boot-id
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,displayName="PrebuiltDriverImage",xDescriptors={"urn:alm:descriptor:com.amd.deviceconfigs:prebuiltDriverImage"}
+	// +optional
+	// +kubebuilder:validation:Pattern=`^([a-z0-9]+(?:[._-][a-z0-9]+)*(:[0-9]+)?)(/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[a-zA-Z0-9._-]+)?(?:@[a-zA-Z0-9]+:[a-f0-9]+)?$`
+	PrebuiltDriverImage string `json:"prebuiltDriverImage,omitempty"`
+
 	// driver image registry TLS setting for the container image
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,displayName="ImageRegistryTLS",xDescriptors={"urn:alm:descriptor:com.amd.deviceconfigs:imageRegistryTLS"}
 	// +optional

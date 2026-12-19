@@ -347,6 +347,13 @@ func (r *DeviceConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request
 		return res, fmt.Errorf("failed to handle KMM module for DeviceConfig %s: %v", req.NamespacedName, err)
 	}
 
+	logger.Info("start prebuilt driver install reconciliation")
+	prebuiltRes, err := r.helper.handlePrebuiltDriverInstall(ctx, devConfig, nodes)
+	if err != nil {
+		return res, fmt.Errorf("failed to handle prebuilt driver install for DeviceConfig %s: %v", req.NamespacedName, err)
+	}
+	res = r.helper.shouldReconcile(ctx, res, prebuiltRes)
+
 	logger.Info("start device-plugin reconciliation")
 	if err = r.helper.handleDevicePlugin(ctx, devConfig, nodes); err != nil {
 		return res, fmt.Errorf("failed to handle device-plugin for DeviceConfig %s: %v", req.NamespacedName, err)
@@ -431,6 +438,7 @@ type deviceConfigReconcilerHelperAPI interface {
 	findDeviceConfigsForNMC(ctx context.Context, nmc client.Object) []reconcile.Request
 	setFinalizer(ctx context.Context, devConfig *amdv1alpha1.DeviceConfig) error
 	handleKMMModule(ctx context.Context, devConfig *amdv1alpha1.DeviceConfig, nodes *v1.NodeList) error
+	handlePrebuiltDriverInstall(ctx context.Context, devConfig *amdv1alpha1.DeviceConfig, nodes *v1.NodeList) (ctrl.Result, error)
 	handleDevicePlugin(ctx context.Context, devConfig *amdv1alpha1.DeviceConfig, nodes *v1.NodeList) error
 	handleDeviceClass(ctx context.Context, devConfig *amdv1alpha1.DeviceConfig) error
 	handleDRADriver(ctx context.Context, devConfig *amdv1alpha1.DeviceConfig, nodes *v1.NodeList) error

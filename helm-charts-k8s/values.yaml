@@ -68,6 +68,8 @@ deviceConfig:
       blacklist: false
       # -- image repository to store out-of-tree driver image, DO NOT put image tag since operator automatically manage it for users
       image: "docker.io/myUserName/driverImage"
+      # -- prebuilt driver installer image with tag; when set and enable is false, a one-shot install pod runs on each selected node before the device plugin
+      prebuiltDriverImage: ""
       # -- image pull secret for pull/push access of the driver image repository, input secret name like {"name": "mysecret"}
       imageRegistrySecret: {}
       imageRegistryTLS:
